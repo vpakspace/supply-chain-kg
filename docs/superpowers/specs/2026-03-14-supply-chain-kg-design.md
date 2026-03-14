@@ -221,7 +221,7 @@ services:
     volumes:
       - neo4j_supply_chain_data:/data
     healthcheck:
-      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "password", "CALL gds.version()"]
+      test: ["CMD-SHELL", "cypher-shell -u ${NEO4J_USER:-neo4j} -p ${NEO4J_PASSWORD:-password} 'CALL gds.version()'"]
       interval: 10s
       timeout: 5s
       retries: 5
