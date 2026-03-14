@@ -1,7 +1,7 @@
 # Supply Chain Graph Analytics — Design Spec
 
 **Date**: 2026-03-14
-**Status**: Draft
+**Status**: Reviewed (spec review passed)
 **Author**: Vladislav Pak + Claude
 **Motivation**: Close two portfolio gaps identified by comparing with Saransh Chandra's article "How Graph Databases & Ontology Will Rewire Supply Chains Forever" (Feb 2026)
 
@@ -33,15 +33,15 @@ New standalone project: **supply-chain-kg** — a supply chain knowledge graph w
 
 | Node Label | Properties | Count |
 |------------|-----------|-------|
-| `Region` | name, country, risk_level (low/medium/high), climate | 10 |
+| `Region` | name, country, risk_level (low/medium/high), climate, latitude, longitude | 10 |
 | `Supplier` | name, region_id, tier (1/2/3), quality_score (0-100), financial_health (0-100), lead_time_days | 80 |
 | `Product` | name, category (produce/dairy/meat/frozen/dry), sku, perishable (bool), shelf_life_days | 50 |
-| `Warehouse` | name, type (raw_material/distribution), region_id, capacity, current_utilization (%) | 30 |
-| `DC` | name, region_id, capacity, cold_chain (bool), automation_level (low/medium/high) | 15 |
-| `Store` | name, region_id, size (small/medium/large), daily_demand | 200 |
+| `Warehouse` | name, type (raw_material/distribution), region_id, capacity, current_utilization (%), latitude, longitude | 30 |
+| `DC` | name, region_id, capacity, cold_chain (bool), automation_level (low/medium/high), latitude, longitude | 15 |
+| `Store` | name, region_id, size (small/medium/large), daily_demand, latitude, longitude | 200 |
 | `Carrier` | name, type (truck/rail/ocean/air), capacity, reliability_score (0-100), carbon_per_km | 30 |
 
-**Total**: ~415 + ~85 = ~500 nodes
+**Total**: 10 + 80 + 50 + 30 + 15 + 200 + 30 = ~415 nodes (combinatorial edge generation brings effective graph complexity to ~500-node equivalent)
 
 ### 3.2 Relationship Types (~2000 edges)
 
@@ -53,8 +53,7 @@ New standalone project: **supply-chain-kg** — a supply chain knowledge graph w
 | `STORES` | Warehouse → Product | capacity_allocated |
 | `FEEDS` | Warehouse → DC | cost, transit_days, distance_km, carbon |
 | `DELIVERS_TO` | DC → Store | cost, transit_days, distance_km, carbon |
-| `CARRIES` | Carrier → (SHIPS_TO/FEEDS/DELIVERS_TO) | cost_per_km, speed, reliability |
-| `RECEIVES_FROM` | Store → DC | volume_per_week |
+| `OPERATED_BY` | Warehouse/DC/Store → Carrier | cost_per_km, speed, reliability |
 | `DEPENDS_ON` | Supplier → Supplier | tier relationship (Tier-1 → Tier-2 → Tier-3) |
 | `COMPETES_WITH` | Supplier → Supplier | same product category |
 | `BACKUP_FOR` | Supplier → Supplier | alternative supplier |
@@ -94,19 +93,29 @@ def find_bottlenecks(top_k: int = 10) -> list[BottleneckNode]
 def detect_single_points_of_failure(product_sku: str | None = None) -> list[RiskAssessment]
 ```
 
-`detect_single_points_of_failure` combines betweenness centrality with reachability analysis: "if this node is removed, how many Stores lose access to Product X?"
+`detect_single_points_of_failure` algorithm:
+1. Run betweenness centrality to rank all nodes
+2. For top-N candidates (highest betweenness), create a GDS projection **excluding** that node
+3. Count connected components or run BFS from each Store to check Product reachability
+4. Classify: >20% stores disconnected = CRITICAL, >5% = WARNING, else OK
+5. Drop the temporary projection
+
+This combines structural importance (betweenness) with actual impact analysis (reachability).
 
 ### 4.3 Simulation (`algorithms/simulation.py`)
 
-**Mechanism**: snapshot → modify → measure → compare → rollback
+**Mechanism**: dual GDS projections (baseline vs scenario)
+
+GDS algorithms operate on in-memory graph projections, not the transactional store. Transaction rollback does NOT affect GDS projections. Therefore, simulation uses a **dual projection** approach:
 
 | Step | Action |
 |------|--------|
-| Snapshot | Save current network metrics (avg path cost, coverage %, bottleneck count) |
-| Modify | Apply scenario: remove node (DC closed), remove edge (lane down), add virtual node (new DC), modify weight (fuel +30%) |
-| Measure | Recompute metrics on modified graph |
-| Compare | Diff: before vs after (delta cost, delta coverage, new bottlenecks) |
-| Rollback | Revert all changes (transaction rollback) |
+| **Baseline projection** | Create GDS projection of the full graph, run algorithms, collect baseline metrics |
+| **Apply scenario** | Write scenario modifications to Neo4j (tagged with `scenario_id` property) |
+| **Scenario projection** | Create a second GDS projection with Cypher filters that reflect the modifications (exclude removed nodes/edges, apply weight adjustments) |
+| **Measure** | Run same algorithms on scenario projection |
+| **Compare** | Diff: baseline vs scenario metrics (delta cost, delta coverage, new bottlenecks) |
+| **Cleanup** | Drop both GDS projections, delete scenario-tagged nodes/edges from Neo4j |
 
 **API**:
 ```python
@@ -115,8 +124,12 @@ def run_scenario(scenario: Scenario) -> SimulationResult
 def compare_scenarios(scenarios: list[Scenario]) -> ComparisonMatrix
 ```
 
+`ComparisonMatrix`: rows = scenarios, columns = metrics (avg_path_cost, coverage_pct, bottleneck_count, spof_count). Scenarios run sequentially — each creates/drops its own projection and cleans up before the next.
+
 **Modification types**:
 ```python
+Modification = RemoveNode | RemoveEdge | AddNode | ModifyWeight
+
 @dataclass
 class RemoveNode:
     node_id: str
@@ -129,17 +142,21 @@ class RemoveEdge:
 @dataclass
 class AddNode:
     label: str
-    properties: dict
-    connect_to: list[EdgeSpec]
+    properties: dict[str, Any]
+    connect_to: list[EdgeSpec]  # EdgeSpec = (target_id, rel_type, properties)
 
 @dataclass
 class ModifyWeight:
-    edge_filter: dict
-    weight: str
-    factor: float
+    edge_filter: dict[str, Any]  # e.g. {"rel_type": "SHIPS_TO", "region": "West"}
+    weight: str                   # e.g. "cost"
+    factor: float                 # multiplier, e.g. 1.3 for +30%
 ```
 
-**Rollback strategy**: Each scenario executes inside a Neo4j transaction that is rolled back at the end. Metrics are computed within the transaction, results returned, data unchanged.
+```python
+EdgeSpec = tuple[str, str, dict[str, Any]]  # (target_id, relationship_type, properties)
+```
+
+**Cleanup strategy**: Scenario modifications are tagged with `_scenario_id` property. After measurement, all nodes/edges with that `_scenario_id` are deleted, and modified weights are restored from a saved snapshot dict. GDS projections are dropped via `gds.graph.drop`.
 
 ## 5. Project Structure
 
@@ -192,17 +209,25 @@ class ModifyWeight:
 ```yaml
 services:
   neo4j:
-    image: neo4j:5-community
+    image: neo4j:5-enterprise
     container_name: supply-chain-neo4j
     ports:
       - "7475:7474"
       - "7688:7687"
     environment:
-      - NEO4J_AUTH=neo4j/password
+      - NEO4J_AUTH=${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-password}
+      - NEO4J_ACCEPT_LICENSE_AGREEMENT=yes  # Required for Enterprise (free for dev/eval)
       - NEO4J_PLUGINS=["graph-data-science"]
     volumes:
       - neo4j_supply_chain_data:/data
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "password", "CALL gds.version()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 ```
+
+**Why Enterprise**: GDS plugin is not available in Community Edition. Enterprise is free for development/evaluation use. The healthcheck verifies GDS loaded successfully via `CALL gds.version()`.
 
 Separate container on ports 7475/7688 (temporal-kb uses 7474/7687).
 
@@ -230,7 +255,7 @@ Port 8508. Pattern from temporal-kb: `@st.cache_resource`, sidebar language sele
 | Component | Technology |
 |-----------|-----------|
 | Language | Python 3.12 |
-| Graph DB | Neo4j 5 Community |
+| Graph DB | Neo4j 5 Enterprise (free for dev/eval) |
 | Graph Algorithms | Neo4j GDS (Graph Data Science) |
 | Config | Pydantic Settings |
 | UI | Streamlit |
