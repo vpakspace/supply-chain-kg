@@ -1,0 +1,5 @@
+neo4j>=5.0
+pydantic>=2.0
+pydantic-settings>=2.0
+streamlit>=1.30
+pyvis>=0.3
