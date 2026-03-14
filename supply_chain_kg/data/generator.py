@@ -15,8 +15,8 @@ from supply_chain_kg.data.seed_data import (
     WAREHOUSE_TYPES,
 )
 from supply_chain_kg.models import (
-    Carrier,
     DC,
+    Carrier,
     Product,
     Region,
     Store,
@@ -430,7 +430,7 @@ class SupplyChainGenerator:
         for c in self.carriers:
             all_entities.append((c.name, "Carrier"))
 
-        for name, label in all_entities:
+        for name, _label in all_entities:
             region = self.rng.choice(self.regions)
             edges.append({
                 "source": name,

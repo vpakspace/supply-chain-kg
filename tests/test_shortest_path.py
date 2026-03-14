@@ -4,15 +4,12 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
-
 from supply_chain_kg.algorithms.shortest_path import (
     compare_routes,
     find_k_shortest_paths,
     find_shortest_path,
 )
 from supply_chain_kg.models import ComparisonResult, PathResult
-
 
 # ---------------------------------------------------------------------------
 # Helpers

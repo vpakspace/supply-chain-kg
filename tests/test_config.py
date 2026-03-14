@@ -1,8 +1,6 @@
 """Tests for supply_chain_kg.config — Settings and defaults."""
 
-import os
 
-import pytest
 
 
 class TestSettingsDefaults:

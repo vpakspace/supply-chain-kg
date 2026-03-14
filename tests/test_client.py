@@ -2,8 +2,6 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from supply_chain_kg.graph.client import GraphClient
 from supply_chain_kg.graph.schema import (
     CONSTRAINTS,
@@ -12,7 +10,6 @@ from supply_chain_kg.graph.schema import (
     create_schema,
     drop_gds_projection,
 )
-
 
 # ---------------------------------------------------------------------------
 # GraphClient tests

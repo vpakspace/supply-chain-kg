@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+
 import streamlit as st
 
 from supply_chain_kg.config import settings
@@ -44,17 +46,19 @@ def main() -> None:
                     # Clear and reload
                     client.clear_database()
 
-                    from supply_chain_kg.graph.schema import create_gds_projection, create_schema, drop_gds_projection
                     from supply_chain_kg.graph.loader import load_graph
+                    from supply_chain_kg.graph.schema import (
+                        create_gds_projection,
+                        create_schema,
+                        drop_gds_projection,
+                    )
 
                     create_schema(client)
                     result = load_graph(client, data)
 
                     # Drop existing projection if any, then recreate
-                    try:
+                    with contextlib.suppress(Exception):
                         drop_gds_projection(client, "supply-chain")
-                    except Exception:
-                        pass  # projection may not exist yet
                     create_gds_projection(client)
 
                     st.success(f"{t('graph_loaded')} Nodes: {result['nodes']}, Edges: {result['edges']}")

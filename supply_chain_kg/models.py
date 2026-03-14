@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, Union
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-
 
 # ---------------------------------------------------------------------------
 # Node models
@@ -179,7 +178,7 @@ class ModifyWeight:
 
 
 # Union of all modification types
-Modification = Union[RemoveNode, RemoveEdge, AddNode, ModifyWeight]
+Modification = RemoveNode | RemoveEdge | AddNode | ModifyWeight
 
 
 @dataclass

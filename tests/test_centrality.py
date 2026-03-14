@@ -7,9 +7,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from supply_chain_kg.algorithms.centrality import (
+    detect_single_points_of_failure,
     find_bottlenecks,
     find_critical_nodes,
-    detect_single_points_of_failure,
 )
 from supply_chain_kg.models import BottleneckNode, CriticalNode, RiskAssessment
 

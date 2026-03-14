@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import math
-
-import pytest
-
 from supply_chain_kg.config import Settings
 from supply_chain_kg.data.generator import SupplyChainGenerator
 from supply_chain_kg.data.seed_data import (
@@ -16,15 +12,14 @@ from supply_chain_kg.data.seed_data import (
     WAREHOUSE_TYPES,
 )
 from supply_chain_kg.models import (
-    Carrier,
     DC,
+    Carrier,
     Product,
     Region,
     Store,
     Supplier,
     Warehouse,
 )
-
 
 # ---------------------------------------------------------------------------
 # Small settings for fast tests
@@ -114,7 +109,7 @@ class TestGenerateNodes:
             assert parts[1].isdigit() and len(parts[1]) == 3
 
     def test_generate_warehouses(self):
-        regions = self.gen.generate_regions()
+        self.gen.generate_regions()
         warehouses = self.gen.generate_warehouses()
         assert len(warehouses) == self.settings.num_warehouses
         assert all(isinstance(w, Warehouse) for w in warehouses)

@@ -26,7 +26,7 @@ def find_critical_nodes(
         Name of the GDS graph projection.
     """
     if node_labels:
-        label_list = "[" + ", ".join(f'"{l}"' for l in node_labels) + "]"
+        label_list = "[" + ", ".join(f'"{lbl}"' for lbl in node_labels) + "]"
         query = (
             f"CALL gds.pageRank.stream($projection) YIELD nodeId, score "
             f"WITH gds.util.asNode(nodeId) AS n, score "

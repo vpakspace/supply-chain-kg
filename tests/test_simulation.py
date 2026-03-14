@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -192,7 +192,6 @@ class TestCleanup:
         calls = mock_client.execute_write.call_args_list
         # All queries should reference the scenario_id
         for c in calls:
-            params = c[0][1] if len(c[0]) > 1 else c[1].get("params", {}) if c[1] else {}
             # The scenario id should be passed as parameter
             assert "sid-2" in str(c)
 
@@ -202,9 +201,6 @@ class TestCleanup:
 
 class TestRunScenario:
     def test_run_returns_simulation_result(self, mock_client: MagicMock) -> None:
-        baseline = {"total_stores": 10, "reachable_stores": 8, "avg_path_cost": 25.0, "coverage_pct": 80.0}
-        scenario_metrics = {"total_stores": 10, "reachable_stores": 6, "avg_path_cost": 30.0, "coverage_pct": 60.0}
-
         # _collect_metrics is called twice (baseline, scenario); _apply and _cleanup also use execute_write
         mock_client.execute_read.side_effect = [
             # Baseline _collect_metrics: 3 calls
